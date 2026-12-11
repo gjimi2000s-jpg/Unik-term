@@ -1,130 +1,364 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="sq">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="UNIK TERM">
+<meta name="theme-color" content="#102820">
 <title>UNIK TERM</title>
 <style>
-*{box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#f0f4f8;margin:0;color:#172b40}
-header{background:#12334e;color:white;text-align:center;padding:25px;font-size:28px;font-weight:bold}
-main{max-width:600px;margin:auto;padding:15px}
-section{background:white;padding:16px;border-radius:14px;margin-bottom:15px}
-h2{font-size:19px;margin-top:0}
-input,button,select{width:100%;padding:13px;margin:5px 0;border-radius:9px;font-size:16px;border:1px solid #ccd5df}
-button{background:#1265a8;color:white;border:0;font-weight:bold}
-.item{padding:12px 0;border-bottom:1px solid #ddd}
-.small{width:auto;padding:8px 12px;margin-left:8px}
-.red{background:#b83232}
-.total{font-size:30px;font-weight:bold;color:#087b43;text-align:center;padding:15px}
+:root{font-family:system-ui,sans-serif;color:#162e25;background:#edf2ed;--green:#176044;--muted:#4f665a;--border:#d7e2d9}
+*{box-sizing:border-box}body{margin:0}header{background:#102820;color:#fff;padding:24px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1080px;margin:auto}header strong{font-size:1.5rem;letter-spacing:.05em}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+main{max-width:1080px;margin:auto;padding:24px 16px max(24px,env(safe-area-inset-bottom))}
+h1{margin:0 0 16px;font-size:clamp(1.6rem,5vw,2.5rem)}h2{margin:0 0 14px;font-size:1.2rem}
+p{margin:0 0 12px}.card{background:white;border:1px solid var(--border);border-radius:18px;padding:18px;margin-bottom:16px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row{padding:12px 0;border-top:1px solid var(--border)}
+label{display:block;font-weight:600;margin-bottom:10px}input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:9px}
+input,select{display:block;width:100%;min-width:0;border:1px solid #a9bdb0;background:#fff;padding:8px;color:inherit;margin-top:4px}
+button{cursor:pointer;border:0;padding:8px 14px;font-weight:650;background:var(--green);color:white}
+button.secondary{background:#e5efe7;color:#143827}nav button{background:#264438}nav button[aria-current="page"]{background:#c6edb6;color:#102820}
+button:disabled{opacity:.55;cursor:default}.muted,small{color:var(--muted)}.amount{font-size:1.6rem;font-weight:750;font-variant-numeric:tabular-nums}
+#status{margin:0 0 12px;color:#8c301e}#status:empty{display:none}#print{display:none}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+@media print{header,main{display:none!important}#print{display:block;color:#111}body{background:white}tr{break-inside:avoid}thead{display:table-header-group}@page{margin:16mm}}
 </style>
 </head>
 <body>
-<header>UNIK TERM</header>
-<main>
-<section>
-<h2>Regjistro çmimet</h2>
-<input id="emri" placeholder="Emri i produktit ose punës">
-<input id="cmimi" type="number" min="0" step="0.01" placeholder="Çmimi në €">
-<button onclick="ruaj()">Ruaj çmimin</button>
-</section>
-<section>
-<h2>Llogaritja</h2>
-<input id="kerko" placeholder="Kërko produktin" oninput="lista()">
-<select id="produkti" onchange="shfaq()"></select>
-<div id="vlera"></div>
-<input id="sasia" type="number" min="0" step="any" value="1" placeholder="Sasia">
-<button onclick="shto()">Shto në llogaritje</button>
-<div id="llogaria"></div>
-<div class="total" id="totali">0.00 €</div>
-<button class="red" onclick="if(confirm('Llogaritje e re?')){artikuj=[];llogarit()}">Llogaritje e re</button>
-</section>
-<section>
-<h2>Çmimet e ruajtura</h2>
-<div id="cmimet"></div>
-</section>
-</main>
+<header><div class="wrap"><strong>UNIK TERM</strong><nav aria-label="Menuja kryesore"></nav></div></header>
+<main><p id="status" role="alert"></p><div id="view"></div></main>
+<article id="print"></article>
 <script>
-const el=id=>document.getElementById(id);
-let produktet=JSON.parse(localStorage.getItem('unikCmimet')||'[]');
-let artikuj=JSON.parse(localStorage.getItem('unikLlogaria')||'[]');
-const euro=n=>Number(n).toFixed(2)+' €';
-function ruaj(){
-let emri=el('emri').value.trim();
-let cmimi=Number(el('cmimi').value);
-if(!emri||el('cmimi').value===''||cmimi<0||!Number.isFinite(cmimi))return alert('Shkruaj emrin dhe çmimin.');
-let i=produktet.findIndex(p=>p.emri.toLowerCase()===emri.toLowerCase());
-if(i>=0)produktet[i]={emri,cmimi};
-else produktet.push({emri,cmimi});
-localStorage.setItem('unikCmimet',JSON.stringify(produktet));
-el('emri').value='';
-el('cmimi').value='';
-el('kerko').value='';
-lista();
+'use strict';
+const key = 'unikTerm.v1';
+const $ = id => document.getElementById(id);
+const empty = () => ({version:1, clients:[], prices:[], draft:[], invoices:[], expenses:[], issuer:{name:'UNIK TERM',address:'',contact:''}, next:1});
+const id = () => crypto.randomUUID();
+const today = () => {
+  const date = new Date();
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+};
+const fmt = new Intl.NumberFormat('sq', {style:'currency',currency:'EUR'});
+const money = cents => fmt.format(cents / 100);
+const cents = value => Math.round(Number(value) * 100);
+const lineTotal = line => Math.round(line.qty * line.price);
+const sum = values => values.reduce((total,value) => total + value, 0);
+const total = invoice => sum(invoice.lines.map(lineTotal));
+const paid = invoice => sum(invoice.payments.map(payment => payment.amount));
+const due = invoice => total(invoice) - paid(invoice);
+const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const textOk = value => typeof value === 'string';
+const nameOk = value => textOk(value) && Boolean(value.trim());
+const amountOk = value => Number.isSafeInteger(value) && value >= 0;
+const dateOk = value => textOk(value) && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+const personOk = value => value && nameOk(value.name) && textOk(value.address) && textOk(value.contact);
+const lineOk = value => value && nameOk(value.name) && amountOk(value.price) &&
+  ['Punë','Material'].includes(value.type) && Number.isFinite(value.qty) && value.qty > 0 && amountOk(lineTotal(value));
+const recordsOk = (values, check) => Array.isArray(values) &&
+  values.every(value => value && nameOk(value.id) && !value.id.includes('|') && check(value)) && new Set(values.map(value => value.id)).size === values.length;
+function validate(data) {
+  if (!data || data.version !== 1 || !personOk(data.issuer) || !Number.isSafeInteger(data.next) || data.next < 1 ||
+    !recordsOk(data.clients, personOk) ||
+    !recordsOk(data.prices, item => lineOk({...item, qty:1})) ||
+    !Array.isArray(data.draft) || !data.draft.every(lineOk) || !amountOk(sum(data.draft.map(lineTotal))) ||
+    !recordsOk(data.expenses, item => nameOk(item.name) && dateOk(item.date) && amountOk(item.amount) && item.amount > 0) ||
+    !recordsOk(data.invoices, item => dateOk(item.date) && personOk(item.client) && personOk(item.issuer) &&
+      Number.isSafeInteger(item.number) && item.number > 0 && item.number < data.next &&
+      Array.isArray(item.lines) && item.lines.length > 0 && item.lines.every(lineOk) && amountOk(total(item)) &&
+      recordsOk(item.payments, payment => dateOk(payment.date) && payment.date >= item.date && amountOk(payment.amount) && payment.amount > 0) &&
+      amountOk(due(item))) ||
+    new Set(data.invoices.map(item => item.number)).size !== data.invoices.length) {
+    throw new Error('Formati i të dhënave është i pavlefshëm.');
+  }
+  return data;
 }
-function lista(){
-let q=el('kerko').value.toLowerCase();
-el('produkti').replaceChildren();
-el('cmimet').replaceChildren();
-produktet.forEach((p,i)=>{
-if(p.emri.toLowerCase().includes(q)){
-let o=document.createElement('option');
-o.value=i;
-o.textContent=p.emri+' — '+euro(p.cmimi);
-el('produkti').append(o);
+function load() {
+  const saved = localStorage.getItem(key);
+  if (saved !== null) return validate(JSON.parse(saved));
+  const data = empty();
+  const legacy = (item, kind) => ({id:id(),name:item.emri,price:cents(item.cmimi),type:kind,qty:item.sasia ?? 1});
+  data.prices = JSON.parse(localStorage.getItem('unikCmimet') ?? '[]').map(item => legacy(item,'Material'));
+  data.draft = JSON.parse(localStorage.getItem('unikLlogaria') ?? '[]').map(item => legacy(item,'Material'));
+  return validate(data);
 }
-let d=document.createElement('div');
-d.className='item';
-d.textContent=p.emri+' — '+euro(p.cmimi);
-let b=document.createElement('button');
-b.className='small red';
-b.textContent='Fshij';
-b.onclick=()=>{
-if(confirm('Ta fshij produktin?')){
-produktet.splice(i,1);
-localStorage.setItem('unikCmimet',JSON.stringify(produktet));
-lista();
-}};
-d.append(b);
-el('cmimet').append(d);
+let data, storageError = '', savedVersion;
+try {
+  savedVersion = localStorage.getItem(key);
+  data = load();
+} catch {
+  data = empty();
+  storageError = 'Të dhënat lokale nuk u lexuan. Mund të rikthesh një kopje rezervë.';
+}
+let page = 'Pasqyra', month = today().slice(0,7), year = today().slice(0,4);
+let onlyDebt = false, clientEdit = null, priceEdit = null, expenseEdit = null;
+let clientId = '', invoiceDate = today();
+const pages = ['Pasqyra','Faturat','Klientët','Çmimet','Shpenzimet','Kopja rezervë'];
+function save(next, restore = false) {
+  try {
+    if (storageError && !restore) throw new Error(storageError);
+    if (localStorage.getItem(key) !== savedVersion) throw new Error('Të dhënat ndryshuan në një skedë tjetër. Ringarko faqen.');
+    validate(next);
+    const encoded = JSON.stringify(next);
+    localStorage.setItem(key, encoded);
+    savedVersion = encoded;
+    data = next;
+    storageError = '';
+    render();
+    return true;
+  } catch (error) {
+    $('status').textContent = error instanceof DOMException ? 'Ruajtja lokale dështoi. Kontrollo hapësirën e shfletuesit.' : error.message;
+    return false;
+  }
+}
+function change(update) {
+  const next = JSON.parse(JSON.stringify(data));
+  update(next);
+  return save(next);
+}
+const button = (label, action, value = '', secondary = false) =>
+  `<button type="button" data-action="${action}" data-value="${safe(value)}"${secondary ? ' class="secondary"' : ''}>${label}</button>`;
+const field = (label, name, value = '', attrs = 'required') =>
+  `<label>${label}<input name="${name}" value="${safe(value)}" ${attrs}></label>`;
+const personFields = value =>
+  `<div class="grid">${field('Emri','name',value?.name)}${field('Adresa','address',value?.address,'maxlength="300"')}${field('Telefoni ose emaili','contact',value?.contact,'maxlength="200"')}</div>`;
+const person = values => ({name:values.name,address:values.address,contact:values.contact});
+const numberField = (label, name, value = '') => field(label,name,value,'required type="number" min="0" max="999999999" step="0.01" inputmode="decimal"');
+const card = (title, contents) => `<section class="card"><h2>${title}</h2>${contents}</section>`;
+const hint = message => `<p class="muted">${message}</p>`;
+const row = contents => `<div class="row">${contents}</div>`;
+const typeOptions = selected => ['Punë','Material'].map(type => `<option${type === selected ? ' selected' : ''}>${type}</option>`).join('');
+const invoiceNumber = invoice => `UT-${String(invoice.number).padStart(4,'0')}`;
+function metrics(period) {
+  const invoices = data.invoices.filter(invoice => invoice.date.startsWith(period));
+  const turnover = sum(invoices.map(total));
+  const receipts = sum(data.invoices.flatMap(invoice => invoice.payments).filter(payment => payment.date.startsWith(period)).map(payment => payment.amount));
+  const expenses = sum(data.expenses.filter(expense => expense.date.startsWith(period)).map(expense => expense.amount));
+  return `<div class="grid">${[
+    ['Qarkullimi i faturuar',turnover],['Pagesat e arkëtuara',receipts],['Shpenzimet',expenses],['Fitimi në arkë',receipts-expenses]
+  ].map(([label,value]) => `<div><small>${label}</small><div class="amount">${money(value)}</div></div>`).join('')}</div>`;
+}
+function dashboard() {
+  return card('Borxhet e klientëve',`<p class="amount">${money(sum(data.invoices.map(due)))}</p>${button('Shiko faturat me borxh','debts')}`) +
+    card('Qarkullimi mujor',field('Muaji','month',month,'type="month" required')+metrics(month)) +
+    card('Qarkullimi vjetor',field('Viti','year',year,'type="number" min="1000" max="9999" step="1" required')+metrics(year)) +
+    hint('Fitimi në arkë llogaritet duke zbritur shpenzimet nga pagesat e arkëtuara në periudhën e zgjedhur.');
+}
+function clients() {
+  const entry = data.clients.find(item => item.id === clientEdit);
+  return card(entry ? 'Ndrysho klientin' : 'Klient i ri', `<form data-form="client">${personFields(entry)}
+    <div class="actions"><button>Ruaj klientin</button>${entry ? button('Anulo','client-edit','',true) : ''}</div></form>`) +
+    card('Lista e klientëve',data.clients.map(item => row(`<p><strong>${safe(item.name)}</strong><br><span class="muted">${safe([item.address,item.contact].filter(Boolean).join(' · '))}</span></p>
+    ${button('Ndrysho','client-edit',item.id,true)}`)).join('') || hint('Nuk ka klientë të regjistruar.'));
+}
+function prices() {
+  const entry = data.prices.find(item => item.id === priceEdit);
+  return card(entry ? 'Ndrysho çmimin' : 'Çmim i ri',`<form data-form="price"><div class="grid">
+    ${field('Emri','name',entry?.name)}<label>Lloji<select name="type">${typeOptions(entry?.type)}</select></label>
+    ${numberField('Çmimi për njësi (€)','price',entry ? entry.price/100 : '')}</div>
+    <div class="actions"><button>Ruaj çmimin</button>${entry ? button('Anulo','price-edit','',true) : ''}</div></form>`) +
+    card('Lista e çmimeve',`<label>Kërko punë ose material<input id="price-search" type="search"></label><div id="price-results"></div>`);
+}
+function searchPrices(query, invoiceMode) {
+  const matches = data.prices.filter(item => normalize(item.name+' '+item.type).includes(normalize(query)));
+  if (invoiceMode) {
+    $('catalog').innerHTML = matches.length ? matches.map(item =>
+      `<option value="${safe(item.id)}">${safe(item.name)} · ${item.type} · ${money(item.price)}</option>`).join('') : '<option value="">Nuk u gjet asnjë artikull</option>';
+    $('add-line').disabled = !matches.length;
+    return;
+  }
+  $('price-results').innerHTML = matches.map(item => row(`<p><strong>${safe(item.name)}</strong> · ${item.type} · ${money(item.price)}</p>
+    <div class="actions">${button('Ndrysho','price-edit',item.id,true)}${button('Fshij','price-delete',item.id,true)}</div>`)).join('') || hint('Nuk u gjet asnjë artikull.');
+}
+function invoices() {
+  const options = data.clients.map(item => `<option value="${safe(item.id)}"${item.id === clientId ? ' selected' : ''}>${safe(item.name)}${item.address ? ' · '+safe(item.address) : ''}</option>`).join('');
+  const draft = card('Faturë e re', `<div class="grid"><label>Klienti<select id="invoice-client"><option value="">Zgjidh klientin</option>${options}</select></label>
+    ${field('Data e faturës','invoice-date',invoiceDate,'type="date" required')}</div>
+    ${options ? '' : `<p>${button('Regjistro klientin','navigate','Klientët',true)}</p>`}
+    <form data-form="line"><div class="grid"><label>Kërko punë ose material<input id="catalog-search" type="search"></label>
+    <label>Artikulli<select required id="catalog" name="catalog"></select></label>
+    ${field('Sasia','qty','1','type="number" min="0.000001" max="1000000" step="any" inputmode="decimal" required')}</div>
+    <button id="add-line">Shto artikullin</button></form>
+    <div style="margin-top:14px">${data.draft.map((line,index) => row(`<p>${safe(line.name)} · ${line.qty} × ${money(line.price)} · <strong>${money(lineTotal(line))}</strong></p>
+    ${button('Hiq artikullin','line-delete',index,true)}`)).join('')}</div>
+    <p class="amount">${money(sum(data.draft.map(lineTotal)))}</p>${button('Ruaj faturën','invoice-save')}`);
+  const history = [...data.invoices].reverse().filter(item => !onlyDebt || due(item) > 0);
+  return draft + card('Faturat e ruajtura',`<p>${button(onlyDebt ? 'Shiko të gjitha' : 'Vetëm me borxh','toggle-debts','',true)}</p>` +
+    (history.map(item => row(`<details><summary><strong>${invoiceNumber(item)} · ${safe(item.client.name)}</strong> · ${money(total(item))} · ${due(item) ? 'Borxh '+money(due(item)) : 'E paguar'}</summary>
+    <p class="muted">${item.date} · ${safe(item.client.address)}</p>
+    <p>${item.lines.map(line => `${safe(line.name)} · ${line.qty} × ${money(line.price)}`).join('<br>')}</p>
+    <p>Paguar ${money(paid(item))} · Mbetur ${money(due(item))}</p>
+    ${item.payments.map(payment => `<p>${payment.date} · ${money(payment.amount)} ${button('Hiq pagesën','payment-delete',item.id+'|'+payment.id,true)}</p>`).join('')}
+    ${due(item) ? `<form data-form="payment" data-id="${safe(item.id)}"><div class="grid">
+      ${field('Shuma e pagesës (€)','amount','',`required type="number" min="0.01" max="${due(item)/100}" step="0.01" inputmode="decimal"`)}
+      ${field('Data e pagesës','date',today(),`required type="date" min="${item.date}"`)}</div><button>Regjistro pagesën</button></form>` : ''}
+    <p style="margin-top:12px">${button('Printo / PDF','print',item.id,true)}</p></details>`)).join('') || hint('Nuk ka fatura për këtë pamje.')));
+}
+function expenses() {
+  const entry = data.expenses.find(item => item.id === expenseEdit);
+  return card(entry ? 'Ndrysho shpenzimin' : 'Shpenzim i ri',`<form data-form="expense"><div class="grid">
+    ${field('Përshkrimi','name',entry?.name)}${numberField('Shuma (€)','amount',entry ? entry.amount/100 : '')}
+    ${field('Data','date',entry?.date ?? today(),'type="date" required')}</div><div class="actions">
+    <button>Ruaj shpenzimin</button>${entry ? button('Anulo','expense-edit','',true) : ''}</div></form>`) +
+    card('Shpenzimet e regjistruara',[...data.expenses].sort((a,b) => b.date.localeCompare(a.date)).map(item =>
+    row(`<p><strong>${safe(item.name)}</strong> · ${item.date} · ${money(item.amount)}</p><div class="actions">
+    ${button('Ndrysho','expense-edit',item.id,true)}${button('Fshij','expense-delete',item.id,true)}</div>`)).join('') || hint('Nuk ka shpenzime të regjistruara.'));
+}
+function backup() {
+  return card('Të dhënat në këtë pajisje',hint('Faturat, klientët dhe të dhënat financiare ruhen në këtë shfletues. Kopja JSON përmban të dhënat personale. Mbaje në një vend të sigurt.') +
+    `<p>${button('Shkarko kopjen JSON','export')}</p><label>Rikthe nga një kopje JSON<input id="restore" type="file" accept=".json,application/json"></label>`) +
+    card('Lëshuesi i faturës',`<form data-form="issuer">${personFields(data.issuer)}<button>Ruaj të dhënat e lëshuesit</button></form>`);
+}
+function render() {
+  document.querySelector('nav').innerHTML = pages.map(name => button(name,'navigate',name)
+    .replace('type="button"',name === page ? 'type="button" aria-current="page"' : 'type="button"')).join('');
+  $('status').textContent = storageError;
+  const views = [dashboard,invoices,clients,prices,expenses,backup];
+  $('view').innerHTML = `<h1>${page}</h1>${views[pages.indexOf(page)]()}`;
+  if (page === 'Çmimet') searchPrices('',false);
+  if (page === 'Faturat') searchPrices('',true);
+}
+function printInvoice(invoice) {
+  const contact = person => `<strong>${safe(person.name)}</strong><br>${safe(person.address)}<br>${safe(person.contact)}`;
+  $('print').innerHTML = `<h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës ${invoice.date}</p>
+    <div class="grid"><p>Lëshuesi<br>${contact(invoice.issuer)}</p><p>Klienti<br>${contact(invoice.client)}</p></div>
+    <table><thead><tr><th>Përshkrimi</th><th>Sasia</th><th>Çmimi</th><th>Vlera</th></tr></thead><tbody>
+    ${invoice.lines.map(line => `<tr><td>${safe(line.name)} · ${line.type}</td><td>${line.qty}</td><td>${money(line.price)}</td><td>${money(lineTotal(line))}</td></tr>`).join('')}
+    </tbody></table><p style="margin-top:16px"><strong>Totali ${money(total(invoice))}</strong></p>
+    <p>Paguar ${money(paid(invoice))}</p><p>Mbetur ${money(due(invoice))}</p>`;
+  window.print();
+}
+function upsert(list, value) {
+  const index = list.findIndex(item => item.id === value.id);
+  if (index === -1) list.push(value);
+  else list[index] = value;
+}
+document.addEventListener('submit', event => {
+  const form = event.target;
+  if (!form.dataset.form) return;
+  event.preventDefault();
+  const values = Object.fromEntries([...new FormData(form)].map(([name,value]) => [name,value.trim()]));
+  const edits = {
+    client: () => {
+      const itemId = clientEdit || id();
+      if (change(next => upsert(next.clients,{...person(values),id:itemId}))) {
+        clientEdit = null;
+        if (!clientId) clientId = itemId;
+        render();
+      }
+    },
+    price: () => {
+      const existing = data.prices.find(item => item.type === values.type && normalize(item.name) === normalize(values.name));
+      if (existing && priceEdit && existing.id !== priceEdit) {
+        $('status').textContent = 'Ky artikull është tashmë në listën e çmimeve.';
+        return;
+      }
+      if (change(next => upsert(next.prices,{id:priceEdit || existing?.id || id(),name:values.name,type:values.type,price:cents(values.price)}))) {
+        priceEdit = null;
+        render();
+      }
+    },
+    expense: () => {
+      if (change(next => upsert(next.expenses,{id:expenseEdit || id(),name:values.name,date:values.date,amount:cents(values.amount)}))) {
+        expenseEdit = null;
+        render();
+      }
+    },
+    line: () => {
+      const item = data.prices.find(price => price.id === values.catalog);
+      if (item) change(next => next.draft.push({...item,qty:Number(values.qty)}));
+    },
+    payment: () => {
+      if (change(next => next.invoices.find(item => item.id === form.dataset.id).payments.push({id:id(),amount:cents(values.amount),date:values.date}))) {
+        [...document.querySelectorAll('details')].find(details => [...details.querySelectorAll('[data-action="print"]')].some(control => control.dataset.value === form.dataset.id))?.setAttribute('open','');
+      }
+    },
+    issuer: () => change(next => { next.issuer = person(values); })
+  };
+  edits[form.dataset.form]();
 });
-shfaq();
-}
-function shfaq(){
-let p=produktet[el('produkti').value];
-el('vlera').textContent=p?'Çmimi: '+euro(p.cmimi):'Nuk ka produkt';
-}
-function shto(){
-let p=produktet[el('produkti').value];
-let s=Number(el('sasia').value);
-if(!p||s<=0||!Number.isFinite(s))return alert('Zgjidh produktin dhe sasinë.');
-artikuj.push({...p,sasia:s});
-el('sasia').value=1;
-llogarit();
-}
-function llogarit(){
-el('llogaria').replaceChildren();
-let total=0;
-artikuj.forEach((p,i)=>{
-let v=p.sasia*p.cmimi;
-total+=v;
-let d=document.createElement('div');
-d.className='item';
-d.textContent=p.emri+' | '+p.sasia+' × '+euro(p.cmimi)+' = '+euro(v);
-let b=document.createElement('button');
-b.className='small red';
-b.textContent='×';
-b.onclick=()=>{artikuj.splice(i,1);llogarit()};
-d.append(b);
-el('llogaria').append(d);
+document.addEventListener('click', event => {
+  const control = event.target.closest('button[data-action]');
+  if (!control) return;
+  const {action,value} = control.dataset;
+  const actions = {
+    navigate: () => { page = value; if (page === 'Faturat') onlyDebt = false; render(); },
+    debts: () => { page = 'Faturat'; onlyDebt = true; render(); },
+    'toggle-debts': () => { onlyDebt = !onlyDebt; render(); },
+    'client-edit': () => { clientEdit = value; render(); },
+    'price-edit': () => { priceEdit = value; render(); },
+    'expense-edit': () => { expenseEdit = value; render(); },
+    'line-delete': () => change(next => next.draft.splice(Number(value),1)),
+    'price-delete': () => { if (confirm('Ta fshish çmimin nga lista?')) change(next => { next.prices = next.prices.filter(item => item.id !== value); }); },
+    'expense-delete': () => { if (confirm('Ta fshish shpenzimin?')) change(next => { next.expenses = next.expenses.filter(item => item.id !== value); }); },
+    'invoice-save': () => {
+      const client = data.clients.find(item => item.id === clientId);
+      if (!client || !dateOk(invoiceDate) || !data.draft.length) {
+        $('status').textContent = 'Zgjidh klientin dhe datën e faturës, pastaj shto të paktën një artikull.';
+        return;
+      }
+      if (change(next => {
+        next.invoices.push({id:id(),number:next.next,date:invoiceDate,client,issuer:next.issuer,lines:next.draft,payments:[]});
+        next.next++;
+        next.draft = [];
+      })) {
+        onlyDebt = false;
+        clientId = '';
+        invoiceDate = today();
+        render();
+      }
+    },
+    'payment-delete': () => {
+      const [invoiceId,paymentId] = value.split('|');
+      if (confirm('Ta heqësh këtë pagesë?')) change(next => {
+        const invoice = next.invoices.find(item => item.id === invoiceId);
+        invoice.payments = invoice.payments.filter(item => item.id !== paymentId);
+      });
+    },
+    print: () => printInvoice(data.invoices.find(item => item.id === value)),
+    export: () => {
+      if (storageError) { $('status').textContent = storageError; return; }
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `UNIK-TERM-${today()}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url),30000);
+    }
+  };
+  actions[action]();
 });
-el('totali').textContent=euro(total);
-localStorage.setItem('unikLlogaria',JSON.stringify(artikuj));
-}
-lista();
-llogarit();
+document.addEventListener('input', event => {
+  if (event.target.id === 'price-search') searchPrices(event.target.value,false);
+  if (event.target.id === 'catalog-search') searchPrices(event.target.value,true);
+});
+document.addEventListener('change', async event => {
+  const input = event.target;
+  if (input.id === 'invoice-client') clientId = input.value;
+  if (input.name === 'invoice-date') invoiceDate = input.value;
+  if (input.name === 'month' && input.validity.valid) { month = input.value; render(); }
+  if (input.name === 'year' && input.validity.valid) { year = input.value; render(); }
+  if (input.id !== 'restore' || !input.files.length) return;
+  try {
+    const next = validate(JSON.parse(await input.files[0].text()));
+    if (confirm('Kjo kopje do të zëvendësojë të dhënat lokale. Ta rikthesh?') && save(next,true)) {
+      clientId = '';
+      invoiceDate = today();
+      clientEdit = priceEdit = expenseEdit = null;
+      $('status').textContent = 'Kopja rezervë u rikthye.';
+    }
+  } catch {
+    $('status').textContent = 'Kopja rezervë nuk u lexua. Zgjidh një skedar JSON të vlefshëm të UNIK TERM.';
+  }
+  input.value = '';
+});
+window.addEventListener('storage', event => {
+  if (event.key === key || event.key === null) $('status').textContent = 'Të dhënat ndryshuan në një skedë tjetër. Ringarko faqen.';
+});
+render();
 </script>
 </body>
 </html>
