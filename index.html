@@ -22,6 +22,9 @@ button{cursor:pointer;border:0;padding:8px 14px;font-weight:650;background:var(-
 button.secondary{background:#e5efe7;color:#143827}nav button{background:#264438}nav button[aria-current="page"]{background:#c6edb6;color:#102820}
 button:disabled{opacity:.55;cursor:default}.muted,small{color:var(--muted)}.amount{font-size:1.6rem;font-weight:750;font-variant-numeric:tabular-nums}
 #status{margin:0 0 12px;color:#8c301e}#status:empty{display:none}#print{display:none}.invoice-logo{display:block;width:auto;height:auto;max-width:38mm;max-height:24mm;object-fit:contain;margin-bottom:10px}
+.invoice-heading{display:flex;align-items:center;justify-content:space-between;gap:5mm;padding-bottom:4mm;margin-bottom:4mm;border-bottom:1px solid var(--border);break-inside:avoid}
+.invoice-heading .invoice-logo{width:46mm;max-width:42%;max-height:46mm;margin:0}
+.invoice-heading .invoice-logo+div{text-align:right}.invoice-heading h1{margin:0 0 2mm}.invoice-heading p{margin:0}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 @media print{header,main{display:none!important}#print{display:block;color:#111}body{background:white}tr{break-inside:avoid}thead{display:table-header-group}@page{margin:16mm}}
 </style>
@@ -227,7 +230,10 @@ function render() {
 }
 async function printInvoice(invoice) {
   const contact = person => `<strong>${safe(person.name)}</strong><br>${safe(person.address)}<br>${safe(person.contact)}`;
-  $('print').innerHTML = `${data.logo ? `<img class="invoice-logo" src="${safe(data.logo)}" alt="Logoja e faturës">` : ''}<h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës ${invoice.date}</p>
+  $('print').innerHTML = `<div class="invoice-heading">
+    ${data.logo ? `<img class="invoice-logo" src="${safe(data.logo)}" alt="Logoja e faturës">` : ''}
+    <div><h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës<br>${invoice.date}</p></div>
+    </div>
     <div class="grid"><p>Lëshuesi<br>${contact(invoice.issuer)}</p><p>Klienti<br>${contact(invoice.client)}</p></div>
     <table><thead><tr><th>Përshkrimi</th><th>Sasia</th><th>Çmimi</th><th>Vlera</th></tr></thead><tbody>
     ${invoice.lines.map(line => `<tr><td>${safe(line.name)} · ${line.type}</td><td>${line.qty}</td><td>${money(line.price)}</td><td>${money(lineTotal(line))}</td></tr>`).join('')}
