@@ -1,1 +1,130 @@
-
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="UNIK TERM">
+<title>UNIK TERM</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f0f4f8;margin:0;color:#172b40}
+header{background:#12334e;color:white;text-align:center;padding:25px;font-size:28px;font-weight:bold}
+main{max-width:600px;margin:auto;padding:15px}
+section{background:white;padding:16px;border-radius:14px;margin-bottom:15px}
+h2{font-size:19px;margin-top:0}
+input,button,select{width:100%;padding:13px;margin:5px 0;border-radius:9px;font-size:16px;border:1px solid #ccd5df}
+button{background:#1265a8;color:white;border:0;font-weight:bold}
+.item{padding:12px 0;border-bottom:1px solid #ddd}
+.small{width:auto;padding:8px 12px;margin-left:8px}
+.red{background:#b83232}
+.total{font-size:30px;font-weight:bold;color:#087b43;text-align:center;padding:15px}
+</style>
+</head>
+<body>
+<header>UNIK TERM</header>
+<main>
+<section>
+<h2>Regjistro çmimet</h2>
+<input id="emri" placeholder="Emri i produktit ose punës">
+<input id="cmimi" type="number" min="0" step="0.01" placeholder="Çmimi në €">
+<button onclick="ruaj()">Ruaj çmimin</button>
+</section>
+<section>
+<h2>Llogaritja</h2>
+<input id="kerko" placeholder="Kërko produktin" oninput="lista()">
+<select id="produkti" onchange="shfaq()"></select>
+<div id="vlera"></div>
+<input id="sasia" type="number" min="0" step="any" value="1" placeholder="Sasia">
+<button onclick="shto()">Shto në llogaritje</button>
+<div id="llogaria"></div>
+<div class="total" id="totali">0.00 €</div>
+<button class="red" onclick="if(confirm('Llogaritje e re?')){artikuj=[];llogarit()}">Llogaritje e re</button>
+</section>
+<section>
+<h2>Çmimet e ruajtura</h2>
+<div id="cmimet"></div>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let produktet=JSON.parse(localStorage.getItem('unikCmimet')||'[]');
+let artikuj=JSON.parse(localStorage.getItem('unikLlogaria')||'[]');
+const euro=n=>Number(n).toFixed(2)+' €';
+function ruaj(){
+let emri=el('emri').value.trim();
+let cmimi=Number(el('cmimi').value);
+if(!emri||el('cmimi').value===''||cmimi<0||!Number.isFinite(cmimi))return alert('Shkruaj emrin dhe çmimin.');
+let i=produktet.findIndex(p=>p.emri.toLowerCase()===emri.toLowerCase());
+if(i>=0)produktet[i]={emri,cmimi};
+else produktet.push({emri,cmimi});
+localStorage.setItem('unikCmimet',JSON.stringify(produktet));
+el('emri').value='';
+el('cmimi').value='';
+el('kerko').value='';
+lista();
+}
+function lista(){
+let q=el('kerko').value.toLowerCase();
+el('produkti').replaceChildren();
+el('cmimet').replaceChildren();
+produktet.forEach((p,i)=>{
+if(p.emri.toLowerCase().includes(q)){
+let o=document.createElement('option');
+o.value=i;
+o.textContent=p.emri+' — '+euro(p.cmimi);
+el('produkti').append(o);
+}
+let d=document.createElement('div');
+d.className='item';
+d.textContent=p.emri+' — '+euro(p.cmimi);
+let b=document.createElement('button');
+b.className='small red';
+b.textContent='Fshij';
+b.onclick=()=>{
+if(confirm('Ta fshij produktin?')){
+produktet.splice(i,1);
+localStorage.setItem('unikCmimet',JSON.stringify(produktet));
+lista();
+}};
+d.append(b);
+el('cmimet').append(d);
+});
+shfaq();
+}
+function shfaq(){
+let p=produktet[el('produkti').value];
+el('vlera').textContent=p?'Çmimi: '+euro(p.cmimi):'Nuk ka produkt';
+}
+function shto(){
+let p=produktet[el('produkti').value];
+let s=Number(el('sasia').value);
+if(!p||s<=0||!Number.isFinite(s))return alert('Zgjidh produktin dhe sasinë.');
+artikuj.push({...p,sasia:s});
+el('sasia').value=1;
+llogarit();
+}
+function llogarit(){
+el('llogaria').replaceChildren();
+let total=0;
+artikuj.forEach((p,i)=>{
+let v=p.sasia*p.cmimi;
+total+=v;
+let d=document.createElement('div');
+d.className='item';
+d.textContent=p.emri+' | '+p.sasia+' × '+euro(p.cmimi)+' = '+euro(v);
+let b=document.createElement('button');
+b.className='small red';
+b.textContent='×';
+b.onclick=()=>{artikuj.splice(i,1);llogarit()};
+d.append(b);
+el('llogaria').append(d);
+});
+el('totali').textContent=euro(total);
+localStorage.setItem('unikLlogaria',JSON.stringify(artikuj));
+}
+lista();
+llogarit();
+</script>
+</body>
+</html>
