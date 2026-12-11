@@ -152,7 +152,7 @@ function clients() {
   return card(entry ? 'Ndrysho klientin' : 'Klient i ri', `<form data-form="client">${personFields(entry)}
     <div class="actions"><button>Ruaj klientin</button>${entry ? button('Anulo','client-edit','',true) : ''}</div></form>`) +
     card('Lista e klientëve',data.clients.map(item => row(`<p><strong>${safe(item.name)}</strong><br><span class="muted">${safe([item.address,item.contact].filter(Boolean).join(' · '))}</span></p>
-    ${button('Ndrysho','client-edit',item.id,true)}`)).join('') || hint('Nuk ka klientë të regjistruar.'));
+    <div class="actions">${button('Ndrysho','client-edit',item.id,true)}${button('Fshij klientin','client-delete',item.id,true)}</div>`)).join('') || hint('Nuk ka klientë të regjistruar.'));
 }
 function prices() {
   const entry = data.prices.find(item => item.id === priceEdit);
@@ -191,11 +191,11 @@ function invoices() {
     <p class="muted">${item.date} · ${safe(item.client.address)}</p>
     <p>${item.lines.map(line => `${safe(line.name)} · ${line.qty} × ${money(line.price)}`).join('<br>')}</p>
     <p>Paguar ${money(paid(item))} · Mbetur ${money(due(item))}</p>
-    ${item.payments.map(payment => `<p>${payment.date} · ${money(payment.amount)} ${button('Hiq pagesën','payment-delete',item.id+'|'+payment.id,true)}</p>`).join('')}
+    ${item.payments.map(payment => `<p>${payment.date} · ${money(payment.amount)} ${button('Fshij pagesën','payment-delete',item.id+'|'+payment.id,true)}</p>`).join('')}
     ${due(item) ? `<form data-form="payment" data-id="${safe(item.id)}"><div class="grid">
       ${field('Shuma e pagesës (€)','amount','',`required type="number" min="0.01" max="${due(item)/100}" step="0.01" inputmode="decimal"`)}
       ${field('Data e pagesës','date',today(),`required type="date" min="${item.date}"`)}</div><button>Regjistro pagesën</button></form>` : ''}
-    <p style="margin-top:12px">${button('Printo / PDF','print',item.id,true)}</p></details>`)).join('') || hint('Nuk ka fatura për këtë pamje.')));
+    <div class="actions" style="margin-top:12px">${button('Printo / PDF','print',item.id,true)}${button('Fshij faturën','invoice-delete',item.id,true)}</div></details>`)).join('') || hint('Nuk ka fatura për këtë pamje.')));
 }
 function expenses() {
   const entry = data.expenses.find(item => item.id === expenseEdit);
@@ -289,9 +289,18 @@ document.addEventListener('click', event => {
     debts: () => { page = 'Faturat'; onlyDebt = true; render(); },
     'toggle-debts': () => { onlyDebt = !onlyDebt; render(); },
     'client-edit': () => { clientEdit = value; render(); },
+    'client-delete': () => {
+      if (!confirm('Ta fshish klientin nga lista? Faturat e ruajtura do të mbahen.')) return;
+      if (change(next => { next.clients = next.clients.filter(item => item.id !== value); })) {
+        if (clientId === value) clientId = '';
+        if (clientEdit === value) clientEdit = null;
+      }
+    },
     'price-edit': () => { priceEdit = value; render(); },
     'expense-edit': () => { expenseEdit = value; render(); },
-    'line-delete': () => change(next => next.draft.splice(Number(value),1)),
+    'line-delete': () => {
+      if (confirm('Ta heqësh artikullin nga fatura e re?')) change(next => next.draft.splice(Number(value),1));
+    },
     'price-delete': () => { if (confirm('Ta fshish çmimin nga lista?')) change(next => { next.prices = next.prices.filter(item => item.id !== value); }); },
     'expense-delete': () => { if (confirm('Ta fshish shpenzimin?')) change(next => { next.expenses = next.expenses.filter(item => item.id !== value); }); },
     'invoice-save': () => {
@@ -311,9 +320,15 @@ document.addEventListener('click', event => {
         render();
       }
     },
+    'invoice-delete': () => {
+      const invoice = data.invoices.find(item => item.id === value);
+      if (confirm(`Ta fshish faturën ${invoiceNumber(invoice)} së bashku me pagesat e saj?`)) {
+        change(next => { next.invoices = next.invoices.filter(item => item.id !== value); });
+      }
+    },
     'payment-delete': () => {
       const [invoiceId,paymentId] = value.split('|');
-      if (confirm('Ta heqësh këtë pagesë?')) change(next => {
+      if (confirm('Ta fshish këtë pagesë nga fatura?')) change(next => {
         const invoice = next.invoices.find(item => item.id === invoiceId);
         invoice.payments = invoice.payments.filter(item => item.id !== paymentId);
       });
