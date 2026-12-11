@@ -2,7 +2,7 @@
 <html lang="sq">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; worker-src 'self'; child-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#102820">
@@ -21,7 +21,7 @@ input,select{display:block;width:100%;min-width:0;border:1px solid #a9bdb0;backg
 button{cursor:pointer;border:0;padding:8px 14px;font-weight:650;background:var(--green);color:white}
 button.secondary{background:#e5efe7;color:#143827}nav button{background:#264438}nav button[aria-current="page"]{background:#c6edb6;color:#102820}
 button:disabled{opacity:.55;cursor:default}.muted,small{color:var(--muted)}.amount{font-size:1.6rem;font-weight:750;font-variant-numeric:tabular-nums}
-#status{margin:0 0 12px;color:#8c301e}#status:empty{display:none}#print{display:none}
+#status{margin:0 0 12px;color:#8c301e}#status:empty{display:none}#print{display:none}.invoice-logo{display:block;width:auto;height:auto;max-width:38mm;max-height:24mm;object-fit:contain;margin-bottom:10px}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 @media print{header,main{display:none!important}#print{display:block;color:#111}body{background:white}tr{break-inside:avoid}thead{display:table-header-group}@page{margin:16mm}}
 </style>
@@ -60,8 +60,10 @@ const lineOk = value => value && nameOk(value.name) && amountOk(value.price) &&
   ['Punë','Material'].includes(value.type) && Number.isFinite(value.qty) && value.qty > 0 && amountOk(lineTotal(value));
 const recordsOk = (values, check) => Array.isArray(values) &&
   values.every(value => value && nameOk(value.id) && !value.id.includes('|') && check(value)) && new Set(values.map(value => value.id)).size === values.length;
+const logoOk = value => typeof value === 'string' && value.length <= 1800000 &&
+  /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(value);
 function validate(data) {
-  if (!data || data.version !== 1 || !personOk(data.issuer) || !Number.isSafeInteger(data.next) || data.next < 1 ||
+  if (!data || data.version !== 1 || (data.logo !== undefined && !logoOk(data.logo)) || !personOk(data.issuer) || !Number.isSafeInteger(data.next) || data.next < 1 ||
     !recordsOk(data.clients, personOk) ||
     !recordsOk(data.prices, item => lineOk({...item, qty:1})) ||
     !Array.isArray(data.draft) || !data.draft.every(lineOk) || !amountOk(sum(data.draft.map(lineTotal))) ||
@@ -210,7 +212,9 @@ function expenses() {
 function backup() {
   return card('Të dhënat në këtë pajisje',hint('Faturat, klientët dhe të dhënat financiare ruhen në këtë shfletues. Kopja JSON përmban të dhënat personale. Mbaje në një vend të sigurt.') +
     `<p>${button('Shkarko kopjen JSON','export')}</p><label>Rikthe nga një kopje JSON<input id="restore" type="file" accept=".json,application/json"></label>`) +
-    card('Lëshuesi i faturës',`<form data-form="issuer">${personFields(data.issuer)}<button>Ruaj të dhënat e lëshuesit</button></form>`);
+    card('Lëshuesi i faturës',`<form data-form="issuer">${personFields(data.issuer)}<button>Ruaj të dhënat e lëshuesit</button></form>`) +
+    card('Logoja e faturës', `${data.logo ? `<img class="invoice-logo" src="${safe(data.logo)}" alt="Logoja e faturës">` : ''}
+      <label>Zgjidh logon (JPG, PNG ose WebP)<input id="invoice-logo" type="file" accept="image/jpeg,image/png,image/webp"></label>`);
 }
 function render() {
   document.querySelector('nav').innerHTML = pages.map(name => button(name,'navigate',name)
@@ -221,14 +225,16 @@ function render() {
   if (page === 'Çmimet') searchPrices('',false);
   if (page === 'Faturat') searchPrices('',true);
 }
-function printInvoice(invoice) {
+async function printInvoice(invoice) {
   const contact = person => `<strong>${safe(person.name)}</strong><br>${safe(person.address)}<br>${safe(person.contact)}`;
-  $('print').innerHTML = `<h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës ${invoice.date}</p>
+  $('print').innerHTML = `${data.logo ? `<img class="invoice-logo" src="${safe(data.logo)}" alt="Logoja e faturës">` : ''}<h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës ${invoice.date}</p>
     <div class="grid"><p>Lëshuesi<br>${contact(invoice.issuer)}</p><p>Klienti<br>${contact(invoice.client)}</p></div>
     <table><thead><tr><th>Përshkrimi</th><th>Sasia</th><th>Çmimi</th><th>Vlera</th></tr></thead><tbody>
     ${invoice.lines.map(line => `<tr><td>${safe(line.name)} · ${line.type}</td><td>${line.qty}</td><td>${money(line.price)}</td><td>${money(lineTotal(line))}</td></tr>`).join('')}
     </tbody></table><p style="margin-top:16px"><strong>Totali ${money(total(invoice))}</strong></p>
     <p>Paguar ${money(paid(invoice))}</p><p>Mbetur ${money(due(invoice))}</p>`;
+  const logo = $('print').querySelector('img');
+  if (logo) await logo.decode().catch(() => {});
   window.print();
 }
 function upsert(list, value) {
@@ -356,6 +362,32 @@ document.addEventListener('change', async event => {
   if (input.name === 'invoice-date') invoiceDate = input.value;
   if (input.name === 'month' && input.validity.valid) { month = input.value; render(); }
   if (input.name === 'year' && input.validity.valid) { year = input.value; render(); }
+  if (input.id === 'invoice-logo' && input.files.length) {
+    try {
+      const file = input.files[0];
+      if (file.size > 4 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error();
+      const source = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1,640 / Math.max(image.naturalWidth,image.naturalHeight));
+      canvas.width = Math.max(1,Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1,Math.round(image.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      const logo = canvas.toDataURL('image/png');
+      if (change(next => { next.logo = logo; })) $('status').textContent = 'Logoja u ruajt për faturat.';
+    } catch {
+      $('status').textContent = 'Logoja nuk u lexua. Zgjidh një foto JPG, PNG ose WebP deri në 4 MB.';
+    }
+    input.value = '';
+    return;
+  }
   if (input.id !== 'restore' || !input.files.length) return;
   try {
     const next = validate(JSON.parse(await input.files[0].text()));
@@ -374,6 +406,11 @@ window.addEventListener('storage', event => {
   if (event.key === key || event.key === null) $('status').textContent = 'Të dhënat ndryshuan në një skedë tjetër. Ringarko faqen.';
 });
 render();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Përgatitja për përdorim pa internet dështoi.', error);
+  });
+}
 </script>
 </body>
 </html>
