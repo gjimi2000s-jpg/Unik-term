@@ -14,7 +14,7 @@
 *{box-sizing:border-box}body{margin:0;background:#edf2ed;color:#142e24;font:16px system-ui,sans-serif}
 header{background:#102820;color:white;padding:20px max(16px,env(safe-area-inset-left))}header div{max-width:560px;margin:auto;display:flex;align-items:center;gap:12px}h1,h2,p{margin:0}h1{font-size:1.6rem}h2{font-size:1.15rem;margin-bottom:12px}
 main{max-width:592px;margin:auto;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
-section{background:white;border:1px solid #d7e2d9;border-radius:16px;padding:16px;margin-bottom:14px}dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}dt{color:#4f665a}dd{margin:3px 0 0;font-weight:750;font-size:1.25rem;overflow-wrap:anywhere}.balance{grid-column:1/-1;padding-top:12px;border-top:1px solid #d7e2d9}.balance dd{font-size:1.8rem}
+section{background:white;border:1px solid #d7e2d9;border-radius:16px;padding:16px;margin-bottom:14px}dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.balance{grid-column:1/-1;border-top:1px solid #d7e2d9;padding-top:12px}dt{color:#4f665a}dd{margin:3px 0 0;font-weight:750;font-size:1.25rem;overflow-wrap:anywhere}
 label{display:block;font-weight:600;margin-bottom:10px}input,select,button{font:inherit;min-height:44px;border-radius:9px}input,select{display:block;width:100%;border:1px solid #a9bdb0;background:#fff;color:inherit;padding:8px;margin-top:4px}
 button{border:0;background:#176044;color:white;padding:8px 14px;font-weight:650;cursor:pointer}ul{padding:0;margin:0;list-style:none}li{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #d7e2d9;padding:10px 0;overflow-wrap:anywhere}li button{background:#e5efe7;color:#143827}li small{display:block;color:#4f665a}#status:not(:empty){margin-bottom:12px}
 </style>
@@ -23,16 +23,13 @@ button{border:0;background:#176044;color:white;padding:8px 14px;font-weight:650;
 <header><div><img src="ikona.png" alt="" width="40" height="40"><h1>Kuleta</h1></div></header>
 <main>
 <p id="status" role="status"></p>
-<section aria-label="Përmbledhja"><dl>
-<div><dt>Kam marrë</dt><dd id="income"></dd></div>
-<div><dt>Kam shpenzuar</dt><dd id="expenses"></dd></div>
-<div class="balance"><dt>Më kanë mbetur</dt><dd id="balance"></dd></div>
-</dl></section>
+<section aria-label="Përmbledhja"><dl><div><dt>Kam marrë</dt><dd id="income"></dd></div><div><dt>Kam shpenzuar</dt><dd id="expenses"></dd></div><div class="balance"><dt>Më kanë mbetur</dt><dd id="balance"></dd></div></dl></section>
 <section><h2>Shëno një lëvizje</h2>
 <form>
 <label>Lloji<select name="type"><option value="income">Kam marrë</option><option value="expenses">Kam shpenzuar</option></select></label>
+<label>Data<input name="date" type="date" required></label>
+<label><span id="note-label">Shënimi (opsional)</span><input name="note" maxlength="120"></label>
 <label>Shuma (€)<input name="amount" inputmode="decimal" maxlength="13" required></label>
-<label>Shënimi (opsional)<input name="note" maxlength="120"></label>
 <button>Ruaj</button>
 </form>
 </section>
@@ -44,23 +41,34 @@ const key = 'unikTerm.kuleta.v1';
 const get = id => document.getElementById(id);
 const formatter = new Intl.NumberFormat('sq-AL', {style:'currency',currency:'EUR'});
 const money = cents => formatter.format(cents / 100);
-const labels = {income:'Marrë',expenses:'Shpenzuar'};
 const form = document.querySelector('form');
+const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
+const localDay = date => [String(date.getFullYear()).padStart(4,'0'),
+  String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+const entryDay = date => dateOnly.test(date) ? date : localDay(new Date(date));
+function updateNote() {
+  const isExpense = form.elements.type.value === 'expenses';
+  get('note-label').textContent = isExpense ? 'Emërtimi i shpenzimit' : 'Shënimi (opsional)';
+  form.elements.note.required = isExpense;
+  form.elements.note.placeholder = isExpense ? 'P.sh. materiale ose naftë' : '';
+}
 let entries = [];
 let raw;
 
 function render() {
   const totals = {income:0,expenses:0};
+  const ordered = [...entries].sort((a,b) => entryDay(b.date).localeCompare(entryDay(a.date)));
   const history = get('history');
   history.replaceChildren();
-  for (const entry of entries) {
+  for (const entry of ordered) {
     totals[entry.type] += entry.amount;
     const row = document.createElement('li');
     const info = document.createElement('div');
     const title = document.createElement('strong');
-    title.textContent = labels[entry.type] + ' · ' + money(entry.amount);
+    const label = entry.type === 'expenses' ? 'Shpenzuar' : 'Marrë';
+    title.textContent = [label,entry.note,money(entry.amount)].filter(Boolean).join(' · ');
     const note = document.createElement('small');
-    note.textContent = [entry.note,new Date(entry.date).toLocaleDateString('sq-AL')].filter(Boolean).join(' · ');
+    note.textContent = entryDay(entry.date).split('-').reverse().join('.');
     info.append(title,note);
     const button = document.createElement('button');
     button.type = 'button';
@@ -116,15 +124,24 @@ function save(next) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const values = new FormData(form);
+  const note = values.get('note').trim();
+  const type = values.get('type');
+  const date = values.get('date');
+  if (type === 'expenses' && !note) {
+    get('status').textContent = 'Shkruaj emërtimin e shpenzimit.';
+    return;
+  }
   const amount = values.get('amount').trim().replace(',','.');
   const cents = Math.round(Number(amount) * 100);
   if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(amount) || cents <= 0) {
     get('status').textContent = 'Shkruaj një shumë më të madhe se zero, p.sh. 25,50.';
     return;
   }
-  const entry = {id:crypto.randomUUID(),type:values.get('type'),amount:cents,note:values.get('note').trim(),date:new Date().toISOString()};
+  const entry = {id:crypto.randomUUID(),type,amount:cents,note,date};
   if (save([entry,...entries])) {
     form.reset();
+    form.elements.date.value = localDay(new Date());
+    updateNote();
     get('status').textContent = 'Lëvizja u ruajt.';
   }
 });
@@ -132,6 +149,9 @@ form.addEventListener('submit', event => {
 window.addEventListener('storage', event => {
   if (event.key === key || event.key === null) load();
 });
+form.elements.type.addEventListener('change',updateNote);
+form.elements.date.value = localDay(new Date());
+updateNote();
 load();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Kuleta nuk u përgatit për përdorim pa internet.',error));
