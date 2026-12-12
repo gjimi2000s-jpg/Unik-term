@@ -16,21 +16,21 @@ header{background:#102820;color:white;padding:20px max(16px,env(safe-area-inset-
 main{max-width:592px;margin:auto;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
 section{background:white;border:1px solid #d7e2d9;border-radius:16px;padding:16px;margin-bottom:14px}dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.balance{grid-column:1/-1;border-top:1px solid #d7e2d9;padding-top:12px}dt{color:#4f665a}dd{margin:3px 0 0;font-weight:750;font-size:1.25rem;overflow-wrap:anywhere}
 label{display:block;font-weight:600;margin-bottom:10px}input,select,button{font:inherit;min-height:44px;border-radius:9px}input,select{display:block;width:100%;border:1px solid #a9bdb0;background:#fff;color:inherit;padding:8px;margin-top:4px}
-button{border:0;background:#176044;color:white;padding:8px 14px;font-weight:650;cursor:pointer}ul{padding:0;margin:0;list-style:none}li{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #d7e2d9;padding:10px 0;overflow-wrap:anywhere}li button{background:#e5efe7;color:#143827}li small{display:block;color:#4f665a}#status:not(:empty){margin-bottom:12px}
+button{border:0;background:#176044;color:white;padding:8px 14px;font-weight:650;cursor:pointer}ul{padding:0;margin:0;list-style:none}li{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #d7e2d9;padding:10px 0;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}li button,.secondary{background:#e5efe7;color:#143827}li small{display:block;color:#4f665a}#status:not(:empty){margin-bottom:12px}
 </style>
 </head>
 <body>
 <header><div><img src="ikona.png" alt="" width="40" height="40"><h1>Kuleta</h1></div></header>
 <main>
 <p id="status" role="status"></p>
-<section aria-label="Përmbledhja"><dl><div><dt>Kam marrë</dt><dd id="income"></dd></div><div><dt>Kam shpenzuar</dt><dd id="expenses"></dd></div><div class="balance"><dt>Më kanë mbetur</dt><dd id="balance"></dd></div></dl></section>
-<section><h2>Shëno një lëvizje</h2>
+<section aria-label="Përmbledhja"><label>Muaji<select id="month" aria-label="Muaji"></select></label><dl><div><dt>Kam marrë</dt><dd id="income"></dd></div><div><dt>Kam shpenzuar</dt><dd id="expenses"></dd></div><div class="balance"><dt>Më kanë mbetur</dt><dd id="balance"></dd></div></dl></section>
+<section><h2 id="form-title">Shëno një lëvizje</h2>
 <form>
 <label>Lloji<select name="type"><option value="income">Kam marrë</option><option value="expenses">Kam shpenzuar</option></select></label>
 <label>Data<input name="date" type="date" required></label>
 <label><span id="note-label">Shënimi (opsional)</span><input name="note" maxlength="120"></label>
 <label>Shuma (€)<input name="amount" inputmode="decimal" maxlength="13" required></label>
-<button>Ruaj</button>
+<button>Ruaj</button> <button id="cancel-edit" class="secondary" type="button" hidden>Anulo</button>
 </form>
 </section>
 <section><h2>Lëvizjet</h2><p id="empty">Ende nuk ke shënuar asnjë lëvizje.</p><ul id="history"></ul></section>
@@ -52,12 +52,46 @@ function updateNote() {
   form.elements.note.required = isExpense;
   form.elements.note.placeholder = isExpense ? 'P.sh. materiale ose naftë' : '';
 }
+const monthFormat = new Intl.DateTimeFormat('sq-AL',{month:'long',year:'numeric',timeZone:'UTC'});
+const currentMonth = () => localDay(new Date()).slice(0,7);
+let selectedMonth = currentMonth();
 let entries = [];
 let raw;
+let editingId = null;
+
+function resetForm() {
+  editingId = null;
+  form.reset();
+  form.elements.date.value = localDay(new Date());
+  updateNote();
+  get('form-title').textContent = 'Shëno një lëvizje';
+  get('cancel-edit').hidden = true;
+}
+
+function edit(entry) {
+  editingId = entry.id;
+  form.elements.type.value = entry.type;
+  form.elements.date.value = entryDay(entry.date);
+  form.elements.note.value = entry.note;
+  form.elements.amount.value = (entry.amount / 100).toFixed(2).replace('.',',');
+  updateNote();
+  get('form-title').textContent = 'Ndrysho lëvizjen';
+  get('cancel-edit').hidden = false;
+  form.elements.amount.focus();
+}
 
 function render() {
   const totals = {income:0,expenses:0};
-  const ordered = [...entries].sort((a,b) => entryDay(b.date).localeCompare(entryDay(a.date)));
+  const month = get('month');
+  const months = new Set([currentMonth(),...entries.map(entry => entryDay(entry.date).slice(0,7))]);
+  if (selectedMonth) months.add(selectedMonth);
+  month.replaceChildren(new Option('Të gjithë muajt',''));
+  for (const value of [...months].sort().reverse()) {
+    month.add(new Option(monthFormat.format(new Date(value + '-01T00:00:00Z')),value));
+  }
+  month.value = selectedMonth;
+  const ordered = entries.filter(entry => !selectedMonth || entryDay(entry.date).slice(0,7) === selectedMonth)
+    .sort((a,b) => entryDay(b.date).localeCompare(entryDay(a.date)));
   const history = get('history');
   history.replaceChildren();
   for (const entry of ordered) {
@@ -75,15 +109,25 @@ function render() {
     button.textContent = 'Fshij';
     button.setAttribute('aria-label','Fshij lëvizjen ' + title.textContent);
     button.onclick = () => {
-      if (confirm('Ta fshish këtë lëvizje nga kuleta?')) save(entries.filter(item => item.id !== entry.id));
+      if (confirm('Ta fshish këtë lëvizje nga kuleta?') &&
+          save(entries.filter(item => item.id !== entry.id)) && editingId === entry.id) resetForm();
     };
-    row.append(info,button);
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.textContent = 'Ndrysho';
+    editButton.setAttribute('aria-label','Ndrysho lëvizjen ' + title.textContent);
+    editButton.onclick = () => edit(entry);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(editButton,button);
+    row.append(info,actions);
     history.append(row);
   }
   get('income').textContent = money(totals.income);
   get('expenses').textContent = money(totals.expenses);
   get('balance').textContent = money(totals.income - totals.expenses);
-  get('empty').hidden = entries.length > 0;
+  get('empty').hidden = ordered.length > 0;
+  get('empty').textContent = selectedMonth ? 'Nuk ka lëvizje për këtë muaj.' : 'Ende nuk ke shënuar asnjë lëvizje.';
 }
 
 function load() {
@@ -137,11 +181,17 @@ form.addEventListener('submit', event => {
     get('status').textContent = 'Shkruaj një shumë më të madhe se zero, p.sh. 25,50.';
     return;
   }
-  const entry = {id:crypto.randomUUID(),type,amount:cents,note,date};
-  if (save([entry,...entries])) {
-    form.reset();
-    form.elements.date.value = localDay(new Date());
-    updateNote();
+  if (editingId && !entries.some(entry => entry.id === editingId)) {
+    resetForm();
+    get('status').textContent = 'Kjo lëvizje nuk është më në kuletë.';
+    return;
+  }
+  const entry = {id:editingId || crypto.randomUUID(),type,amount:cents,note,date};
+  const next = editingId ? entries.map(item => item.id === editingId ? entry : item) : [entry,...entries];
+  if (save(next)) {
+    if (selectedMonth) selectedMonth = date.slice(0,7);
+    render();
+    resetForm();
     get('status').textContent = 'Lëvizja u ruajt.';
   }
 });
@@ -149,6 +199,11 @@ form.addEventListener('submit', event => {
 window.addEventListener('storage', event => {
   if (event.key === key || event.key === null) load();
 });
+get('month').addEventListener('change', event => {
+  selectedMonth = event.target.value;
+  render();
+});
+get('cancel-edit').addEventListener('click',resetForm);
 form.elements.type.addEventListener('change',updateNote);
 form.elements.date.value = localDay(new Date());
 updateNote();
