@@ -24,7 +24,7 @@ button:disabled{opacity:.55;cursor:default}.muted,small{color:var(--muted)}.amou
 #status{margin:0 0 12px;color:#8c301e}#status:empty{display:none}#print{display:none}.invoice-logo{display:block;width:auto;height:auto;max-width:38mm;max-height:24mm;object-fit:contain;margin-bottom:10px}
 .invoice-heading{display:flex;align-items:center;justify-content:space-between;gap:5mm;padding-bottom:4mm;margin-bottom:4mm;border-bottom:1px solid var(--border);break-inside:avoid}
 .invoice-heading .invoice-logo{width:46mm;max-width:42%;max-height:46mm;margin:0}
-.invoice-heading .invoice-logo+div{text-align:right}.invoice-heading h1{margin:0 0 2mm}.invoice-heading p{margin:0}
+.invoice-heading time{margin-left:auto;text-align:right}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 @media print{header,main{display:none!important}#print{display:block;color:#111}body{background:white}tr{break-inside:avoid}thead{display:table-header-group}@page{margin:16mm}}
 </style>
@@ -232,7 +232,7 @@ async function printInvoice(invoice) {
   const contact = person => `<strong>${safe(person.name)}</strong><br>${safe(person.address)}<br>${safe(person.contact)}`;
   $('print').innerHTML = `<div class="invoice-heading">
     ${data.logo ? `<img class="invoice-logo" src="${safe(data.logo)}" alt="Logoja e faturës">` : ''}
-    <div><h1>Faturë ${invoiceNumber(invoice)}</h1><p>Data e faturës<br>${invoice.date}</p></div>
+    <time datetime="${invoice.date}">${invoice.date}</time>
     </div>
     <div class="grid"><p>Lëshuesi<br>${contact(invoice.issuer)}</p><p>Klienti<br>${contact(invoice.client)}</p></div>
     <table><thead><tr><th>Përshkrimi</th><th>Sasia</th><th>Çmimi</th><th>Vlera</th></tr></thead><tbody>
